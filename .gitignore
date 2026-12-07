@@ -1,0 +1,86 @@
+# Operating system and editor files
+.DS_Store
+.AppleDouble
+.LSOverride
+.idea/
+.vscode/
+*.swp
+*.swo
+*~
+*.bak
+
+# Python environments and generated files
+.venv/
+.venv-*/
+venv/
+env/
+.python-version
+.direnv/
+__pycache__/
+*.py[cod]
+*.so
+*.egg-info/
+build/
+dist/
+
+# Test, type-checking, and coverage caches
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+.tox/
+.nox/
+.cache/
+.ipynb_checkpoints/
+.coverage
+.coverage.*
+htmlcov/
+coverage.xml
+
+# Local secrets and environment settings
+.env
+.env.*
+
+# Downloaded NLP resources and model binaries
+/stanza_resources/
+/stanza_resources_*/
+/.stanza-validation/
+/models/
+*.pt
+*.onnx
+*.safetensors
+
+# Pipeline inputs, outputs, logs, and local review artifacts
+/htids.txt
+/shards/
+/entities/
+/entities_flat/
+/metadata/
+/pending/
+/status/
+/summary/
+/provenance/
+/control/
+/manual_review/
+/logs/
+/runs/
+/outputs/
+/local_*/
+/test_outputs/
+/pairtree/
+/bibframe-jsonld/
+/downloaded_data/
+/data/
+/inputs/
+/ic_nonEng_htf_*.csv
+/ic_nonEng_htf_*.xlsx
+/ic_nonEng_htids_*.txt
+*.tsv.gz
+*.out
+*.err
+*.log
+*.zip
+*.bz2
+
+# Interrupted atomic writes
+*.tmp
+*.partial

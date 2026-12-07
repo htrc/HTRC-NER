@@ -1,0 +1,10 @@
+language_name	marc_codes	backend	backend_language	corpus	package	volumes_reviewed	status	limitations	reviewer	reviewed_on
+Spanish	spa	stanza	es	CoNLL02	conll02	0	not_run			
+German	deu,ger	stanza	de	GermEval 2014	germeval2014_charlm	0	not_run			
+French	fra,fre	stanza	fr	WikiNER Gold	wikinergold_charlm	0	not_run			
+Simplified Chinese	zho,chi	stanza	zh-hans	OntoNotes	ontonotes	0	not_run			
+Japanese	jpn	stanza	ja	GSD	gsd	0	not_run			
+Russian	rus	stanza	ru	WikiNER	wikiner	0	not_run			
+Italian	ita	stanza	it	FBK	fbk	0	not_run			
+Portuguese	por	spacy	pt	Portuguese news	pt_core_news_sm	0	not_run			
+Arabic	ara	stanza	ar	AQMAR	aqmar_charlm	0	not_run			

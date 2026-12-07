@@ -1,0 +1,3 @@
+# Copy this file to htids.txt and add one HathiTrust ID per line.
+coo.31924002211419
+

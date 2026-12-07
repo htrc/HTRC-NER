@@ -173,6 +173,8 @@ def stream_volume_pages(
             for sequence, name in sorted(page_entries):
                 try:
                     text, used_latin1 = _decode_page(archive.read(name))
+                except (zipfile.BadZipFile, PermissionError, OSError):
+                    raise
                 except Exception as error:
                     read_stats.record_page_failure(
                         name,

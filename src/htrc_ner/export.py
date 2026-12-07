@@ -17,8 +17,12 @@ from .exceptions import OutputValidationError
 from .records import EntityRecord
 
 
-def is_complete_entity_tsv(path: Path) -> bool:
-    """Validate a published entity TSV or TSV.GZ checkpoint."""
+def is_complete_entity_tsv(
+    path: Path,
+    *,
+    full_validation: bool = True,
+) -> bool:
+    """Validate an entity TSV, reading checkpoints through EOF when requested."""
     if not path.is_file() or path.stat().st_size == 0:
         return False
 
@@ -33,13 +37,17 @@ def is_complete_entity_tsv(path: Path) -> bool:
             reader = csv.reader(input_file, delimiter="\t")
             if tuple(next(reader, ())) != ENTITY_OUTPUT_HEADERS:
                 return False
+            if full_validation:
+                for row in reader:
+                    if len(row) != len(ENTITY_OUTPUT_HEADERS):
+                        return False
         if not is_gzip:
             with path.open("rb") as input_file:
                 input_file.seek(-1, os.SEEK_END)
                 if input_file.read(1) != b"\n":
                     return False
         return True
-    except (OSError, UnicodeError, csv.Error):
+    except (EOFError, OSError, UnicodeError, csv.Error):
         return False
 
 
@@ -126,7 +134,10 @@ class AtomicEntityTsvWriter:
                 self._raw_file.close()
 
             if exc_type is None:
-                if not is_complete_entity_tsv(self.temporary_path):
+                if not is_complete_entity_tsv(
+                    self.temporary_path,
+                    full_validation=False,
+                ):
                     raise OutputValidationError(
                         "Temporary entity output failed validation: "
                         f"{self.temporary_path}"
@@ -173,7 +184,10 @@ def mirror_entity_tsv(source_path: Path, destination_path: Path) -> None:
                 output_file.flush()
                 os.fsync(output_file.fileno())
 
-        if not is_complete_entity_tsv(temporary_path):
+        if not is_complete_entity_tsv(
+            temporary_path,
+            full_validation=False,
+        ):
             raise OutputValidationError(
                 f"Temporary flat output failed validation: {temporary_path}"
             )

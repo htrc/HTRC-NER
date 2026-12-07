@@ -73,7 +73,7 @@ class StanzaModelRecognizer:
                 "lang": self.model.stanza_language,
                 "processors": "tokenize,ner",
                 "package": {"ner": self.model.package},
-                "download_method": DownloadMethod.REUSE_RESOURCES,
+                "download_method": DownloadMethod.NONE,
                 "verbose": False,
             }
             if self._resources_dir is not None:

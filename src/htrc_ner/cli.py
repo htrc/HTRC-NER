@@ -21,18 +21,12 @@ from .config import (
 )
 from .exceptions import (
     CorruptZipError,
+    InvalidVolumeError,
     LanguageResolutionError,
     NoReadablePagesError,
     NoTextPagesError,
-    OutputValidationError,
-    RecognizerOutputError,
-    SpacyModelError,
-    StanzaModelError,
     UnsupportedLanguageError,
-    VolumeReadError,
     ZipNotFoundError,
-    ZipPermissionError,
-    ZipReadError,
 )
 from .export import atomic_write_json, mirror_entity_tsv, write_json_once
 from .io import htid_to_flat_output_path, htid_to_output_path, htid_to_zip_path
@@ -236,6 +230,10 @@ def _initialize_worker(
     gzip_level: int,
 ) -> None:
     global _WORKER_PIPELINE
+    import torch
+
+    torch.set_num_threads(1)
+    torch.set_num_interop_threads(1)
     _WORKER_PIPELINE = MultilingualNerPipeline(
         recognizer_pool=ProductionRecognizerPool(Path(resources_dir)),
         max_zip_size_mb=max_zip_size_mb,
@@ -249,10 +247,6 @@ def _pending_reason(error: Exception) -> tuple[str, str]:
         return "ZIP_NOT_FOUND", error.detail
     if isinstance(error, CorruptZipError):
         return "ZIP_CORRUPT", error.detail
-    if isinstance(error, ZipPermissionError):
-        return "ZIP_PERMISSION_DENIED", error.detail
-    if isinstance(error, ZipReadError):
-        return "ZIP_READ_ERROR", error.detail
     if isinstance(error, NoTextPagesError):
         return "NO_TEXT_PAGES", str(error)
     if isinstance(error, NoReadablePagesError):
@@ -261,21 +255,25 @@ def _pending_reason(error: Exception) -> tuple[str, str]:
         return "UNSUPPORTED_LANGUAGE", str(error)
     if isinstance(error, LanguageResolutionError):
         return "LANGUAGE_RESOLUTION_FAILED", str(error)
-    if isinstance(error, StanzaModelError):
-        return "STANZA_MODEL_UNAVAILABLE", str(error)
-    if isinstance(error, SpacyModelError):
-        return "SPACY_MODEL_UNAVAILABLE", str(error)
-    if isinstance(error, RecognizerOutputError):
-        return "RECOGNIZER_OUTPUT_ERROR", str(error)
-    if isinstance(error, OutputValidationError):
-        return "OUTPUT_VALIDATION_ERROR", str(error)
-    if isinstance(error, ImportError):
-        return "MISSING_DEPENDENCY", str(error)
-    if isinstance(error, VolumeReadError):
-        return "VOLUME_READ_ERROR", str(error)
-    if isinstance(error, ValueError):
+    if isinstance(error, InvalidVolumeError):
         return "INVALID_VOLUME", str(error)
-    return "UNEXPECTED_ERROR", f"{type(error).__name__}: {error}"
+    raise TypeError(f"Retryable failure cannot be recorded as pending: {error}")
+
+
+def is_terminal_pending_error(error: Exception) -> bool:
+    """Return whether retrying cannot repair this volume-level source problem."""
+    return isinstance(
+        error,
+        (
+            ZipNotFoundError,
+            CorruptZipError,
+            NoTextPagesError,
+            NoReadablePagesError,
+            UnsupportedLanguageError,
+            LanguageResolutionError,
+            InvalidVolumeError,
+        ),
+    )
 
 
 def _process_one(arguments: tuple[Any, ...]) -> dict[str, Any]:
@@ -291,7 +289,10 @@ def _process_one(arguments: tuple[Any, ...]) -> dict[str, Any]:
         check_existing,
     ) = arguments
     try:
-        zip_path = htid_to_zip_path(record.htid, Path(pairtree_root))
+        try:
+            zip_path = htid_to_zip_path(record.htid, Path(pairtree_root))
+        except ValueError as error:
+            raise InvalidVolumeError(str(error)) from error
         if not zip_path.is_file():
             raise ZipNotFoundError(zip_path, "calculated Pairtree path does not exist")
         output_path = htid_to_output_path(record.htid, Path(output_root))
@@ -315,6 +316,8 @@ def _process_one(arguments: tuple[Any, ...]) -> dict[str, Any]:
         data.update({"zip_path": str(zip_path), "flat_output_file": flat_output_file})
         return {"type": "success", "data": data}
     except Exception as error:
+        if not is_terminal_pending_error(error):
+            raise
         reason_code, detail = _pending_reason(error)
         return {
             "type": "pending",
@@ -509,9 +512,13 @@ def main() -> None:
                                 ),
                             }
                         )
-                        pending_file.flush()
-                        os.fsync(pending_file.fileno())
                         existing_pending.add(key)
+
+        pending_file.flush()
+        os.fsync(pending_file.fileno())
+        if result_file is not None:
+            result_file.flush()
+            os.fsync(result_file.fileno())
 
     status = {
         "schema_version": "1.0",

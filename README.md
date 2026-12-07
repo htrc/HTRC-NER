@@ -118,7 +118,7 @@ python3 scripts/create_language_shards.py \
     --expected-records 4386064
 ```
 
-Submit the complete shard set as bounded waves. Each completed wave submits the next wave in its lane, and complete volume checkpoints are reused after interruption:
+Submit the complete shard set with continuous dispatch. The dispatcher uses 80-task waves to keep approximately 480 NER tasks active or queued within a 500-job budget, replenishes freed capacity, and reuses complete volume checkpoints after interruption:
 
 ```bash
 SHARD_MANIFEST=/N/project/htrc/HTRC-NER/shards/production/shards_manifest.txt \
@@ -136,6 +136,7 @@ bash submit.sh
 ```
 
 See `docs/production_operations.md` for the campaign layout, controls, and recovery process.
+See `docs/release_checklist.md` for the nine-language canary and release gate.
 
 ## Tests
 
@@ -149,7 +150,7 @@ PYTHONPATH=src python3 -m unittest discover -s tests -v
 
 The canonical output directory stores compressed research TSV files in a scalable Pairtree-mirrored layout. When `--flat-output-dir` is supplied for review, the pipeline also publishes the same validated files in one flat directory using filesystem-safe HTID filenames. On a shared filesystem, the mirror normally uses hard links. Production campaigns omit the flat mirror. Metadata, pending-volume reports, status summaries, scheduler logs, and campaign control files remain outside the research TSV tree.
 
-The production page batch size is 100. Each backend receives at most 100 independent cleaned pages per inference call, while entity rows continue to stream to disk. `MAX_CONCURRENT_TASKS`, `WAVE_SIZE`, and `CAMPAIGN_LANES` control campaign dispatch without changing the research output.
+The production page batch size is 100. Each backend receives at most 100 independent cleaned pages per inference call, while entity rows continue to stream to disk. Production dispatch uses 80-task mini-waves, a 480-task live worker limit, and a hard 500-job queue budget. Both queue and worker limits can be reduced through campaign control files without stopping the run.
 
 Production shards are language-homogeneous. Each worker therefore loads one selected NER model and reuses it across its assigned volumes.
 

@@ -1,5 +1,6 @@
 from pathlib import Path
 import csv
+import gzip
 import tempfile
 import unittest
 
@@ -36,6 +37,26 @@ class ExportTests(unittest.TestCase):
             output_path.write_bytes(
                 b"page_seq\tentity\ttype\n00000001\tLincoln\t"
             )
+            self.assertFalse(is_complete_entity_tsv(output_path))
+
+    def test_truncated_gzip_checkpoint_is_not_complete(self):
+        with tempfile.TemporaryDirectory() as temporary_directory:
+            output_path = Path(temporary_directory) / "entities.tsv.gz"
+            write_entity_tsv(
+                output_path,
+                [EntityRecord("00000001", "Lincoln", "PERSON")],
+            )
+            output_path.write_bytes(output_path.read_bytes()[:-8])
+
+            self.assertFalse(is_complete_entity_tsv(output_path))
+
+    def test_malformed_gzip_row_is_not_complete(self):
+        with tempfile.TemporaryDirectory() as temporary_directory:
+            output_path = Path(temporary_directory) / "entities.tsv.gz"
+            with gzip.open(output_path, "wt", encoding="utf-8", newline="") as file:
+                file.write("page_seq\tentity\ttype\n")
+                file.write("00000001\tLincoln\n")
+
             self.assertFalse(is_complete_entity_tsv(output_path))
 
     def test_old_aggregated_schema_is_not_a_complete_checkpoint(self):

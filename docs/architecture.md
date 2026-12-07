@@ -32,7 +32,10 @@ page_seq	entity	type
 | Component | Responsibility |
 | --- | --- |
 | `scripts/create_language_shards.py` | Stream the approved metadata CSV into deterministic language-homogeneous task shards. |
-| `submit_campaign.sh` and `submit_wave.sh` | Divide shards into bounded waves and continuously dispatch the next wave after finalization. |
+| `scripts/validate_production_inputs.py` | Validate every shard, record count, language, and globally unique HTID on a compute node. |
+| `scripts/verify_production_models.py` | Load-test all nine pinned model routes with 100-page inference batches. |
+| `submit_campaign.sh` and `submit_wave.sh` | Build bounded submission waves and submit each array with its finalizer. |
+| `scripts/dispatch_campaign.py` | Maintain the queue budget, refill freed capacity, retry failed waves, and finalize the campaign. |
 | `cli.py` | Process one task shard, reuse complete checkpoints, and write task-level pending and status records. |
 | `io.py` | Resolve Pairtree paths, preserve source page sequences, stream ZIP pages, and locate Bibframe metadata. |
 | `language.py` | Prefer volume-level Bibframe metadata and use a bounded, confidence-checked `langid` fallback only when needed. |
@@ -42,7 +45,9 @@ page_seq	entity	type
 | `records.py` | Retain duplicate mentions while removing original within-page mention order. |
 | `export.py` | Stream rows to a temporary compressed TSV, validate it, fsync it, and publish it with an atomic rename. |
 | `provenance.py` | Record software versions, tokenizer and NER packages, model checksums, the resource-manifest checksum, and run settings. |
-| `finalize_run.slurm` | Consolidate one array's pending records, status files, and scheduler logs before dispatching the next wave. |
+| `finalize_run.slurm` | Consolidate one array's pending records, status files, and scheduler logs for the dispatcher. |
+| `scripts/validate_wave_reports.py` | Reconcile finalized wave totals before the dispatcher accepts completion. |
+| `scripts/publish_wave_reports.py` | Atomically publish a reconciled pending/status pair, with status published last as the completion signal. |
 
 ## Performance Design
 
@@ -54,7 +59,7 @@ page_seq	entity	type
 6. Same-language volumes reuse the active model across the task shard.
 7. SLURM CPU counts are passed to common numerical libraries to avoid unbounded thread creation.
 8. Canonical output, run manifests, pending reports, and status summaries use atomic publication or immutable creation patterns.
-9. Campaign waves bound the number of queued jobs. Finalizers continuously dispatch later waves and retries reuse complete volume checkpoints.
+9. The continuous dispatcher submits up to six 80-task waves, approximately 480 NER tasks, within a 500-job queue budget. It refills capacity as waves finish, and retries reuse complete volume checkpoints.
 
 ## Backend Policy
 
@@ -64,8 +69,7 @@ The production allowlist contains exactly nine languages. Spanish, German, Frenc
 
 The following work cannot be completed from the local source checkout alone:
 
-1. Download the eight pinned Stanza model packages and install the pinned Portuguese spaCy package.
+1. Confirm the eight pinned Stanza model packages and Portuguese spaCy package on the compute node.
 2. Run representative HathiTrust volumes for each production language.
-3. Measure throughput and memory with the production filesystem and compute nodes.
-4. Tune `PAGE_BATCH_SIZE`, SLURM memory, CPU count, and array concurrency from those measurements.
-5. Complete the manual language-quality tracker before approving a language for production.
+3. Confirm throughput and memory with the fixed 100-page, 4-CPU, 32-GB worker architecture.
+4. Complete the manual language-quality tracker before approving production.

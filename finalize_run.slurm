@@ -25,6 +25,7 @@ cd "$SLURM_SUBMIT_DIR"
 
 finalization_status=0
 WAVE_MODE="${WAVE_MODE:-0}"
+DISPATCH_MODE="${DISPATCH_MODE:-lanes}"
 WAVE_STRIDE="${WAVE_STRIDE:-1}"
 WAVE_ATTEMPT="${WAVE_ATTEMPT:-1}"
 MAX_WAVE_ATTEMPTS="${MAX_WAVE_ATTEMPTS:-1}"
@@ -41,16 +42,21 @@ if [ "$WAVE_MODE" = "1" ]; then
     LOG_OUTPUT="$RUN_LOG_DIR/${WAVE_TAG}_slurm_${ARRAY_JOB_ID}.log"
     PENDING_OUTPUT="$CAMPAIGN_PENDING_DIR/waves/${WAVE_TAG}.tsv"
     STATUS_OUTPUT="$CAMPAIGN_STATUS_DIR/waves/${WAVE_TAG}.json"
+    PENDING_REPORT="$CAMPAIGN_PENDING_DIR/attempts/${WAVE_TAG}_slurm_${ARRAY_JOB_ID}.tsv"
+    STATUS_REPORT="$CAMPAIGN_STATUS_DIR/attempts/${WAVE_TAG}_slurm_${ARRAY_JOB_ID}.json"
+    mkdir -p "$(dirname "$PENDING_REPORT")" "$(dirname "$STATUS_REPORT")"
 else
     LOG_OUTPUT="$RUN_LOG_DIR/slurm_${ARRAY_JOB_ID}.log"
     PENDING_OUTPUT="$PENDING_DIR/pending_volumes.tsv"
     STATUS_OUTPUT="$STATUS_DIR/slurm_${ARRAY_JOB_ID}.json"
+    PENDING_REPORT="$PENDING_OUTPUT"
+    STATUS_REPORT="$STATUS_OUTPUT"
 fi
 
 if ! python3 scripts/consolidate_pending.py \
     --pending-dir "$PENDING_DIR" \
     --run-id "$PENDING_RUN_ID" \
-    --output "$PENDING_OUTPUT" \
+    --output "$PENDING_REPORT" \
     --expected-shards "$WAVE_TASK_COUNT" \
     --delete-shards; then
     echo "Pending consolidation failed for array $ARRAY_JOB_ID" >&2
@@ -61,10 +67,32 @@ if ! python3 scripts/consolidate_status.py \
     --status-dir "$STATUS_DIR" \
     --run-id "$PENDING_RUN_ID" \
     --expected-tasks "$WAVE_TASK_COUNT" \
-    --output "$STATUS_OUTPUT" \
+    --output "$STATUS_REPORT" \
     --delete-shards; then
     echo "Status consolidation failed for array $ARRAY_JOB_ID" >&2
     finalization_status=1
+fi
+
+if [ "$finalization_status" -eq 0 ] && [ "$WAVE_MODE" = "1" ]; then
+    if ! python3 scripts/validate_wave_reports.py \
+        --campaign-manifest "$CAMPAIGN_MANIFEST" \
+        --wave-index "$WAVE_INDEX" \
+        --pending "$PENDING_REPORT" \
+        --status "$STATUS_REPORT"; then
+        echo "Wave reconciliation failed for $WAVE_TAG" >&2
+        finalization_status=1
+    fi
+fi
+
+if [ "$finalization_status" -eq 0 ] && [ "$WAVE_MODE" = "1" ]; then
+    if ! python3 scripts/publish_wave_reports.py \
+        --staged-pending "$PENDING_REPORT" \
+        --staged-status "$STATUS_REPORT" \
+        --pending-output "$PENDING_OUTPUT" \
+        --status-output "$STATUS_OUTPUT"; then
+        echo "Wave report publication failed for $WAVE_TAG" >&2
+        finalization_status=1
+    fi
 fi
 
 if [ "$finalization_status" -eq 0 ]; then
@@ -80,7 +108,8 @@ if [ "$finalization_status" -eq 0 ]; then
 fi
 
 if [ "$finalization_status" -ne 0 ]; then
-    if [ "$WAVE_MODE" = "1" ] && [ "$WAVE_ATTEMPT" -lt "$MAX_WAVE_ATTEMPTS" ]; then
+    if [ "$WAVE_MODE" = "1" ] && [ "$DISPATCH_MODE" = "lanes" ] && \
+        [ "$WAVE_ATTEMPT" -lt "$MAX_WAVE_ATTEMPTS" ]; then
         export CAMPAIGN_FRESH_RUN=0
         export WAVE_ATTEMPT=$((WAVE_ATTEMPT + 1))
         export TASK_MEMORY="$RETRY_TASK_MEMORY"
@@ -91,7 +120,7 @@ if [ "$finalization_status" -ne 0 ]; then
     exit "$finalization_status"
 fi
 
-if [ "$WAVE_MODE" = "1" ]; then
+if [ "$WAVE_MODE" = "1" ] && [ "$DISPATCH_MODE" = "lanes" ]; then
     NEXT_WAVE=$((WAVE_INDEX + WAVE_STRIDE))
     if [ "$NEXT_WAVE" -lt "$WAVE_COUNT" ]; then
         export WAVE_ATTEMPT=1

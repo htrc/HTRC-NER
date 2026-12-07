@@ -46,6 +46,10 @@ class NoReadablePagesError(VolumeReadError):
     """Raised when every candidate page fails validation or decoding."""
 
 
+class InvalidVolumeError(HtrcNerError):
+    """Raised when one source record is structurally invalid."""
+
+
 class LanguageResolutionError(HtrcNerError):
     """Raised when the volume language cannot be determined."""
 

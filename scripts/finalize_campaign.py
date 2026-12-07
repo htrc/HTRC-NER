@@ -99,6 +99,8 @@ def finalize_campaign(
             "schema_version": "1.0",
             "campaign_manifest": str(campaign_manifest.resolve()),
             "wave_count": wave_count,
+            "total_shards": int(campaign["total_shards"]),
+            "total_records": expected,
             "task_count": total_task_count,
             **totals,
             "summed_task_elapsed_seconds": round(total_task_seconds, 3),

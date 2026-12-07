@@ -15,7 +15,7 @@ from .config import (
     HEADER_KEYWORDS_BY_LANGUAGE,
     LANGUAGE_SAMPLE_READ_LIMIT,
 )
-from .exceptions import RecognizerOutputError
+from .exceptions import InvalidVolumeError, RecognizerOutputError
 from .export import AtomicEntityTsvWriter, is_complete_entity_tsv
 from .io import Page, VolumeReadStats, get_zip_size_mb, stream_volume_pages
 from .language import ProductionLanguageResolver, canonicalize_language
@@ -116,7 +116,7 @@ class MultilingualNerPipeline:
 
         zip_size_mb = get_zip_size_mb(zip_path)
         if self._max_zip_size_mb > 0 and zip_size_mb > self._max_zip_size_mb:
-            raise ValueError(
+            raise InvalidVolumeError(
                 f"Archive is {zip_size_mb:.1f} MB; configured maximum is "
                 f"{self._max_zip_size_mb:.1f} MB."
             )

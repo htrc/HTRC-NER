@@ -23,6 +23,7 @@ from .exceptions import (
 
 PAGE_SEQUENCE_PATTERNS = (
     re.compile(r"(?P<sequence>\d{8})"),
+    re.compile(r".+_(?P<sequence>\d{8})"),
     re.compile(r".+_(?P<sequence>\d{6})"),
 )
 NON_PAGE_TEXT_FILENAMES = frozenset({"notes.txt", "pagedata.txt"})

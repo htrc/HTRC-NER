@@ -93,6 +93,26 @@ class IoTests(unittest.TestCase):
                 ["000001", "000003"],
             )
 
+    def test_reads_ucal_prefixed_eight_digit_source_sequences(self):
+        with tempfile.TemporaryDirectory() as temporary_directory:
+            zip_path = Path(temporary_directory) / "volume.zip"
+            with zipfile.ZipFile(zip_path, "w") as archive:
+                archive.writestr(
+                    "$b166189/UCAL\\_$B166189_00000239.txt",
+                    "later",
+                )
+                archive.writestr(
+                    "$b166189/UCAL\\_$B166189_00000003.txt",
+                    "earlier",
+                )
+
+            pages = list(stream_volume_pages(zip_path))
+
+            self.assertEqual(
+                [page.sequence for page in pages],
+                ["00000003", "00000239"],
+            )
+
     def test_ignores_known_non_page_text_files(self):
         with tempfile.TemporaryDirectory() as temporary_directory:
             zip_path = Path(temporary_directory) / "volume.zip"
